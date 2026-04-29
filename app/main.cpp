@@ -1,59 +1,72 @@
 #include "pch.hpp"
-#include "asm_build.hpp"
+#include "build.hpp"
 
-using namespace reg_alias;
+int main()
+{
+    using namespace tbs;
 
-int main() {
-    AsmKernel as;
-    as.mov(rdi, 41);
-    as.mov(rax, 60);
-    as.syscall();
+    ArchX86_64 x64;
 
-    // 1. マシンコードの準備 (x86_64)
-    // mov edi, 42  -> bf 2a 00 00 00
-    // mov eax, 60  -> b8 3c 00 00 00 (sys_exit)
-    // syscall      -> 0f 05
-    std::vector<uint8_t> code = as.get_code();
+    ElfBuilder builder(x64);
 
-    const uint64_t load_addr = 0x400000; // 標準的なロードアドレス
-    Elf64_Ehdr ehdr = {};
-    Elf64_Phdr phdr = {};
+    builder.set_code(x64.get_exit_code(0));
 
-    // 2. ELF Headerの設定
-    ehdr.e_ident[EI_MAG0] = ELFMAG0;
-    ehdr.e_ident[EI_MAG1] = ELFMAG1;
-    ehdr.e_ident[EI_MAG2] = ELFMAG2;
-    ehdr.e_ident[EI_MAG3] = ELFMAG3;
-    ehdr.e_ident[EI_CLASS] = ELFCLASS64;
-    ehdr.e_ident[EI_DATA] = ELFDATA2LSB;
-    ehdr.e_ident[EI_VERSION] = EV_CURRENT;
-    ehdr.e_ident[EI_OSABI] = ELFOSABI_NONE;
-    ehdr.e_type = ET_EXEC;
-    ehdr.e_machine = EM_X86_64;
-    ehdr.e_version = EV_CURRENT;
-    ehdr.e_entry = load_addr + sizeof(ehdr) + sizeof(phdr); // コードの開始位置
-    ehdr.e_phoff = sizeof(ehdr);
-    ehdr.e_ehsize = sizeof(ehdr);
-    ehdr.e_phentsize = sizeof(phdr);
-    ehdr.e_phnum = 1;
+    try
+    {
+        builder.write("./build/bin/refactored_elf");
+    }
+    catch(const std::exception& e)
+    {
+        std::cerr << "Error: " << e.what() << std::endl;
+        return 1;
+    }
+    
 
-    // 3. Program Headerの設定 (ロード情報の定義)
-    phdr.p_type = PT_LOAD;
-    phdr.p_flags = PF_R | PF_X; // 読み取り + 実行権限
-    phdr.p_offset = 0;
-    phdr.p_vaddr = load_addr;
-    phdr.p_paddr = load_addr;
-    phdr.p_filesz = sizeof(ehdr) + sizeof(phdr) + code.size();
-    phdr.p_memsz = phdr.p_filesz;
-    phdr.p_align = 0x1000;
+    // Elf64_Ehdr eh;
 
-    // 4. ファイル書き出し
-    std::ofstream fs("build/bin/tiny_exec", std::ios::binary);
-    fs.write(reinterpret_cast<char*>(&ehdr), sizeof(ehdr));
-    fs.write(reinterpret_cast<char*>(&phdr), sizeof(phdr));
-    fs.write(reinterpret_cast<char*>(code.data()), code.size());
-    fs.close();
+    // // \x7fELF
+    // std::memcpy(eh.e_ident, "\x7f\x45\x4c\x46\x02\x01\x01\x00",8);
+    // eh.e_type = 2;          //ET_EXEC（実行可能ファイル）
+    // eh.e_machine = 0x3E;    //EM_X86_64
+    // eh.e_version = 1;
+    // eh.e_entry = 0x401000;  //実行可能アドレス
+    // eh.e_phoff = sizeof(Elf64_Ehdr);    // ヘッダーの直後にProgram Header
+    // eh.e_ehsize = sizeof(Elf64_Ehdr);
+    // eh.e_phentsize = sizeof(Elf64_Phdr);
+    // eh.e_phnum = 1;
 
-    std::cout << "Executable 'tiny_exec' created. Run with: chmod +x tiny_exec && ./tiny_exec; echo $?" << std::endl;
+    // //プログラムヘッダー（メモリロード用）
+    // Elf64_Phdr ph;
+    // std::memset(&ph,0,sizeof(ph));
+    // ph.p_type = 1;      // PT_LOAD
+    // ph.p_flags = 5;     // PF_R | PF_X （読込と実行を許可）
+    // ph.p_offset = 0;    //ファイルの先頭から
+    // ph.p_vaddr = 0x400000;
+    // ph.p_paddr = 0x400000;
+    // ph.p_filesz = 0x2000; //適当
+    // ph.p_memsz = 0x2000;
+    // ph.p_align = 0x1000;
+    
+    // std::vector<uint8_t> code = {
+    //     0x48, 0xc7, 0xc0, 0x3c, 0x00, 0x00, 0x00, // mov rax, 60
+    //     0x48, 0xc7, 0xc7, 0x00, 0x00, 0x00, 0x00, // mov rdi, 0
+    //     0x0f, 0x05                                // syscall
+    // };
+
+    // std::ofstream out("./build/bin/test_elf",std::ios::binary);
+    // out.write(reinterpret_cast<char*>(&eh),sizeof(eh));
+    // out.write(reinterpret_cast<char*>(&ph),sizeof(ph));
+
+    // // コードまでのパディング（エントリポイント0x401000に合わせる）
+    // // ファイル先頭（0x400000）から0x1000バイトの位置にコードを置く
+    // std::vector<uint8_t> padding(0x1000 - (sizeof(eh) + sizeof(ph)), 0);
+    // out.write(reinterpret_cast<char*>(padding.data()), padding.size());
+    // out.write(reinterpret_cast<char*>(code.data()), code.size());
+    // out.close();
+
+    // std::filesystem::permissions("./build/bin/test_elf",std::filesystem::perms::all);
+
+    // std::cout << "ELF file generated: ./build/bin/test_elf" << std::endl;
+
     return 0;
 }
