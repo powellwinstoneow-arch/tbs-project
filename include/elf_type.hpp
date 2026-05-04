@@ -38,6 +38,21 @@ namespace tbs {
         uint64_t    p_memsz;
         uint64_t    p_align;
     };
+
+    //セクションヘッダー（データ領域の情報）
+    struct Elf64_Shdr
+    {
+        uint32_t    sh_name;
+        uint32_t    sh_type;
+        uint64_t    sh_flags;
+        Addr64      sh_addr;
+        Off64       sh_offset;
+        uint64_t    sh_size;
+        uint32_t    sh_link;
+        uint32_t    sh_info;
+        uint64_t    sh_addralign;
+        uint64_t    sh_entsize;
+    };
     #pragma pack(pop)
     
     

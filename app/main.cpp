@@ -9,7 +9,9 @@ int main()
 
     ElfBuilder builder(x64);
 
-    builder.set_code(x64.get_exit_code(0));
+    // builder.set_code(x64.get_exit_code(0));
+    auto code = x64.get_exit_code(0);
+    builder.add_section(Section(".text", 1, 6, code));
 
     try
     {
